@@ -29,7 +29,9 @@ IT consulting, software development, and digital tools built to push boundaries.
 
 - HTML / CSS / JS
 - GitHub Pages
-- Cloudflare DNS
+- Cloudflare DNS (apex and `www` must stay **DNS only** so GitHub Pages can
+  renew its certificate; see [docs/hosting-tls.md](docs/hosting-tls.md) and run
+  `python3 -I scripts/verify_hosting.py` to check TLS and every policy route)
 
 ## Company
 

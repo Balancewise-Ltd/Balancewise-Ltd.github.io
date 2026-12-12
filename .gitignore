@@ -1,0 +1,8 @@
+# macOS Finder metadata: GitHub Pages serves anything committed, so keep it out.
+# (A historical .DS_Store is still tracked at the repo root; untracking it is a
+# separate owner-approved clean-up.)
+.DS_Store
+# Local Node tooling for server.js; never published.
+node_modules/
+.env
+__pycache__/
