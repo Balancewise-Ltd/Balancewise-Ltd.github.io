@@ -22,14 +22,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Verify CNAME and required policy paths
+      - name: Checkout exact revision (zero external actions, local_only compliant)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
+          git init -q
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          AUTH_B64="$(printf 'x-access-token:%s' "${GITHUB_TOKEN}" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" fetch --depth=1 origin "${GITHUB_SHA}" \
+            || git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" fetch --depth=1 origin "${GITHUB_REF}"
+          git checkout -q --detach FETCH_HEAD
+          echo "Checked out $(git rev-parse HEAD)"
+
+      - name: Verify Python runtime and CNAME
+        run: |
+          set -euo pipefail
+          python3 --version
           test -f CNAME
           test "$(tr -d '\r\n' < CNAME)" = "balancewises.io"
           for required in index.html legal/index.html data-rights/index.html; do
@@ -41,18 +50,22 @@ jobs:
 
       - name: Compile Python scripts
         run: |
+          set -euo pipefail
           python3 -m py_compile scripts/*.py tests/*.py
 
       - name: Run Python unit tests
         run: |
+          set -euo pipefail
           python3 -m unittest discover -s tests -v
 
       - name: Run offline hosting/policy verifier with strict hygiene gate
         run: |
+          set -euo pipefail
           python3 -I scripts/verify_hosting.py --offline-repo . --strict-hygiene
 
       - name: Security and mixed-content checks
         run: |
+          set -euo pipefail
           if grep -rnE "BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|sk_live_[A-Za-z0-9]{16,}" . --exclude-dir=.git 2>/dev/null; then
             echo "Potential secret literal detected in corporate repository" >&2
             exit 1

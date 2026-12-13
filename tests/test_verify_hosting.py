@@ -85,6 +85,7 @@ class VerifyHostingOfflineTests(unittest.TestCase):
         workflow = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         self.assertIn("contents: read", workflow)
         self.assertIn("--offline-repo . --strict-hygiene", workflow)
+        self.assertNotIn("uses:", workflow)
         self.assertNotIn("actions/deploy-pages", workflow)
         self.assertNotIn("appleboy/scp-action", workflow)
 
