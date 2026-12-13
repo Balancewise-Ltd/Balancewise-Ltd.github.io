@@ -71,7 +71,11 @@ document.querySelectorAll('a[href^="#"]').forEach(a => a.addEventListener('click
 // Input validation visual feedback
 document.querySelectorAll('input[required], textarea[required]').forEach(el => {
   el.addEventListener('blur', () => {
-    el.style.borderColor = el.value.trim() ? '#86efac' : '#fca5a5';
+    const valid = Boolean(el.value.trim());
+    el.classList.toggle('input-valid', valid);
+    el.classList.toggle('input-invalid', !valid);
   });
-  el.addEventListener('focus', () => { el.style.borderColor = ''; });
+  el.addEventListener('focus', () => {
+    el.classList.remove('input-valid', 'input-invalid');
+  });
 });

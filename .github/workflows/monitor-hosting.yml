@@ -21,24 +21,60 @@ concurrency:
 
 jobs:
   monitor:
-    name: Origin TLS Expiry & 19-Route HTTPS Availability Check
+    name: Origin TLS Expiry & 19-Route HTTPS Policy Availability Check
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Checkout exact revision (zero external actions, local_only compliant)
+      - name: Checkout exact immutable event revision (local_only compliant, fail closed)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          EXPECTED_SHA: ${{ github.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
         run: |
           set -euo pipefail
           git init -q
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           AUTH_B64="$(printf 'x-access-token:%s' "${GITHUB_TOKEN}" | base64 -w0)"
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" fetch --depth=1 origin "${GITHUB_SHA}" \
-            || git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" fetch --depth=1 origin "${GITHUB_REF}"
-          git checkout -q --detach FETCH_HEAD
-          echo "Checked out $(git rev-parse HEAD)"
+          git_fetch() {
+            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" fetch --no-tags --depth=1 origin "$@"
+          }
 
-      - name: Run read-only TLS origin certificate and 19-route availability check
+          if [ "${EVENT_NAME}" = "pull_request" ]; then
+            if [ -z "${PR_NUMBER}" ] || [ -z "${PR_HEAD_SHA}" ] || [ -z "${PR_BASE_SHA}" ]; then
+              echo "Missing pull_request metadata (number/head/base); refusing checkout." >&2
+              exit 1
+            fi
+            git_fetch "refs/pull/${PR_NUMBER}/merge"
+            git checkout -q --detach FETCH_HEAD
+            ACTUAL_SHA="$(git rev-parse HEAD)"
+            if [ "${ACTUAL_SHA}" != "${EXPECTED_SHA}" ]; then
+              echo "Checkout mismatch on pull_request: expected ${EXPECTED_SHA}, got ${ACTUAL_SHA}" >&2
+              exit 1
+            fi
+            mapfile -t PARENTS < <(git cat-file commit HEAD | awk '/^parent /{print $2}')
+            if [ "${#PARENTS[@]}" -ne 2 ] || [ "${PARENTS[0]}" != "${PR_BASE_SHA}" ] || [ "${PARENTS[1]}" != "${PR_HEAD_SHA}" ]; then
+              echo "PR merge relationship mismatch: got parents=(${PARENTS[*]:-none}), expected base=${PR_BASE_SHA} head=${PR_HEAD_SHA}" >&2
+              exit 1
+            fi
+          else
+            if ! git_fetch "${EXPECTED_SHA}"; then
+              git_fetch "${GITHUB_REF}"
+            fi
+            git checkout -q --detach FETCH_HEAD
+            ACTUAL_SHA="$(git rev-parse HEAD)"
+            if [ "${ACTUAL_SHA}" != "${EXPECTED_SHA}" ]; then
+              echo "Checkout mismatch on ${EVENT_NAME}: expected immutable ${EXPECTED_SHA}, got ${ACTUAL_SHA}" >&2
+              exit 1
+            fi
+          fi
+
+          TREE_SHA="$(git rev-parse HEAD^{tree})"
+          echo "Verified immutable checkout: event=${EVENT_NAME} head=${ACTUAL_SHA} tree=${TREE_SHA}"
+
+      - name: Run read-only TLS origin certificate and 19-route policy availability check
         env:
           WARN_DAYS: ${{ inputs.warn_days || '21' }}
         run: |

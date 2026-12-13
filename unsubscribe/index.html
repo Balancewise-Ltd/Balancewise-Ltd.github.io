@@ -2,6 +2,8 @@
 <html lang="en-GB" data-theme="light">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src https://api-bscan.balancewises.io; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="google-site-verification" content="ZkevVfEOof7h3LxZHfjMNfYQeWxTZ5ZlEHsB6Oh41PQ" />
   <title>Email preferences | Balancewise Technologies</title>
@@ -10,32 +12,7 @@
   <link rel="canonical" href="https://balancewises.io/unsubscribe/">
 
   <link rel="stylesheet" href="/css/style.css">
-  <style>
-    .legal-page { max-width: 860px; margin: 0 auto; padding: 0 5%; }
-    .legal-page h1 { font-size: clamp(2rem,4vw,3rem); font-weight:800; color:var(--text-main); margin-bottom:0.5rem; }
-    .legal-meta { font-size:0.8rem; color:var(--text-muted); margin-bottom:3rem; padding-bottom:1.5rem; border-bottom:1.5px solid var(--border); }
-    .legal-page h2 { font-size:1.15rem; font-weight:800; color:var(--text-main); margin:2.5rem 0 0.75rem; }
-    .legal-page h3 { font-size:1rem; font-weight:700; color:var(--text-main); margin:1.5rem 0 0.5rem; }
-    .legal-page p, .legal-page li { font-size:0.95rem; color:var(--text-body); line-height:1.8; margin-bottom:0.75rem; }
-    .legal-page ul, .legal-page ol { padding-left:1.5rem; margin-bottom:1rem; }
-    .legal-page ul li, .legal-page ol li { margin-bottom:0.4rem; }
-    .legal-page a { color:var(--blue); text-decoration:none; font-weight:600; }
-    .legal-page a:hover { text-decoration:underline; }
-    .legal-highlight {
-      background:var(--bg2); border:1.5px solid var(--border);
-      border-left:4px solid var(--blue2);
-      border-radius:8px; padding:1.25rem 1.5rem; margin:1.5rem 0;
-    }
-    .legal-highlight p { margin:0; font-size:0.9rem; }
-    .legal-table { width:100%; border-collapse:collapse; margin:1.5rem 0; font-size:0.875rem; }
-    .legal-table th { background:var(--bg2); color:var(--text-main); font-weight:700; padding:0.75rem 1rem; text-align:left; border:1.5px solid var(--border); }
-    .legal-table td { padding:0.75rem 1rem; border:1.5px solid var(--border); color:var(--text-body); vertical-align:top; }
-    .legal-toc { background:var(--bg2); border:1.5px solid var(--border); border-radius:12px; padding:1.5rem 2rem; margin-bottom:3rem; }
-    .legal-toc h3 { font-size:0.8rem; font-weight:700; letter-spacing:0.15em; text-transform:uppercase; color:var(--text-muted); margin-bottom:1rem; }
-    .legal-toc ol { padding-left:1.25rem; }
-    .legal-toc li { font-size:0.875rem; margin-bottom:0.4rem; }
-  </style>
-<meta name="referrer" content="no-referrer">
+  <link rel="stylesheet" href="/css/legal.css">
   <link rel="stylesheet" href="/css/privacy-accessibility.css">
 </head>
 <body>

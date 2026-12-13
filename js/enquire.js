@@ -2,6 +2,51 @@ const API_BASE = 'https://api-bscan.balancewises.io';
 const LEAD_ENDPOINT = `${API_BASE}/api/company-leads`;
 const CONFIG_ENDPOINT = `${LEAD_ENDPOINT}/config`;
 const PRIVACY_URL = 'https://balancewises.io/privacy/';
+const FETCH_TIMEOUT_MS = 15_000;
+
+function normaliseInput(value) {
+  return String(value ?? '')
+    .normalize('NFC')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .trim();
+}
+
+function parseRetryAfterSeconds(response, body) {
+  const headerVal = response?.headers?.get?.('Retry-After');
+  if (headerVal) {
+    const asInt = Number.parseInt(headerVal.trim(), 10);
+    if (Number.isFinite(asInt) && asInt > 0 && /^\d+$/.test(headerVal.trim())) {
+      return asInt;
+    }
+    const asDate = Date.parse(headerVal);
+    if (!Number.isNaN(asDate)) {
+      return Math.max(1, Math.ceil((asDate - Date.now()) / 1000));
+    }
+  }
+  if (body && typeof body.retry_after === 'number' && Number.isFinite(body.retry_after) && body.retry_after > 0) {
+    return Math.ceil(body.retry_after);
+  }
+  return null;
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = FETCH_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timerId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } catch (error) {
+    if (error && (error.name === 'AbortError' || controller.signal.aborted)) {
+      const timeoutError = new Error(
+        'The request timed out after 15 seconds. Please check your connection and try again, or email info@balancewises.io.'
+      );
+      timeoutError.code = 'ETIMEDOUT';
+      throw timeoutError;
+    }
+    throw error;
+  } finally {
+    clearTimeout(timerId);
+  }
+}
 
 const PATH = {
   TALENT: 'Hire IT talent',
@@ -89,11 +134,12 @@ const view = document.getElementById('view');
 const scanFill = document.getElementById('scanFill');
 const stepCount = document.getElementById('stepCount');
 const formStatus = document.getElementById('formStatus');
-const configPromise = fetch(CONFIG_ENDPOINT, { headers: { Accept: 'application/json' } })
+const configPromise = fetchWithTimeout(CONFIG_ENDPOINT, { headers: { Accept: 'application/json' } })
   .then((response) => {
     if (!response.ok) throw new Error('Lead intake configuration is unavailable');
     return response.json();
   });
+configPromise.catch(() => {});
 
 let stepIndex = 0;
 let turnstileWidgetId = null;
@@ -290,9 +336,9 @@ function validateContact() {
     error.classList.toggle('show', !passes);
     if (!passes) valid = false;
   };
-  check('f-name', 'e-name', Boolean(contact.name.trim()));
-  check('f-email', 'e-email', validEmail(contact.email));
-  check('f-phone', 'e-phone', validPhone(contact.phone));
+  check('f-name', 'e-name', Boolean(normaliseInput(contact.name)));
+  check('f-email', 'e-email', validEmail(normaliseInput(contact.email)));
+  check('f-phone', 'e-phone', validPhone(normaliseInput(contact.phone)));
   const consent = document.getElementById('f-consent').checked;
   document.getElementById('consentLabel').classList.toggle('invalid', !consent);
   if (!valid || !consent) {
@@ -317,23 +363,27 @@ async function submitLead() {
   }
 
   const params = new URLSearchParams(window.location.search);
+  const normalisedAnswers = Object.fromEntries(
+    Object.entries(answers).map(([key, val]) => [normaliseInput(key), normaliseInput(val)])
+  );
+  const normalisedLink = normaliseInput(contact.link);
   const payload = {
     type: PATH_TYPE[answers.need],
     contact: {
-      name: contact.name.trim(),
-      email: contact.email.trim(),
-      phone: contact.phone.trim(),
-      company: contact.company.trim(),
-      link: contact.link.trim() || null,
+      name: normaliseInput(contact.name),
+      email: normaliseInput(contact.email),
+      phone: normaliseInput(contact.phone),
+      company: normaliseInput(contact.company),
+      link: normalisedLink || null,
       consent: true
     },
-    answers,
-    source_path: window.location.pathname,
-    utm_source: params.get('utm_source') || '',
-    utm_medium: params.get('utm_medium') || '',
-    utm_campaign: params.get('utm_campaign') || '',
+    answers: normalisedAnswers,
+    source_path: normaliseInput(window.location.pathname),
+    utm_source: normaliseInput(params.get('utm_source') || ''),
+    utm_medium: normaliseInput(params.get('utm_medium') || ''),
+    utm_campaign: normaliseInput(params.get('utm_campaign') || ''),
     website: '',
-    turnstile_token: turnstileToken
+    turnstile_token: normaliseInput(turnstileToken)
   };
 
   const button = document.getElementById('submitBtn');
@@ -342,7 +392,7 @@ async function submitLead() {
   formStatus.textContent = 'Sending your enquiry.';
 
   try {
-    const response = await fetch(LEAD_ENDPOINT, {
+    const response = await fetchWithTimeout(LEAD_ENDPOINT, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -352,9 +402,16 @@ async function submitLead() {
     });
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
-      throw new Error(data.detail || (response.status === 429
-        ? 'Too many attempts. Please wait and try again.'
-        : 'Your enquiry could not be sent.'));
+      if (response.status === 429) {
+        const retrySeconds = parseRetryAfterSeconds(response, data);
+        const waitPhrase = retrySeconds
+          ? `Please wait ${retrySeconds} ${retrySeconds === 1 ? 'second' : 'seconds'} and try again.`
+          : 'Please wait a moment and try again.';
+        throw new Error(`Too many attempts. ${waitPhrase}`);
+      }
+      throw new Error(typeof data.detail === 'string' && data.detail
+        ? data.detail
+        : 'Your enquiry could not be sent.');
     }
     formStatus.textContent = 'Your enquiry was received.';
     go(flow().length + 2);
@@ -373,7 +430,9 @@ async function submitLead() {
 
 function renderDone() {
   const applicant = isApplicant();
-  const firstName = contact.name.trim().split(/\s+/)[0] || '';
+  const safeName = normaliseInput(contact.name);
+  const safeEmail = normaliseInput(contact.email);
+  const firstName = safeName.split(/\s+/)[0] || '';
   view.innerHTML = `
     <div class="step center success">
       <div class="glyph" aria-hidden="true">
@@ -382,7 +441,7 @@ function renderDone() {
       <div class="eyebrow">Received</div>
       <h1>${applicant ? 'Application received.' : "You're in. We'll be in touch."}</h1>
       <p class="sub done-sub">Thanks ${esc(firstName)}. Your enquiry has reached our team. We will contact you using the details you provided.</p>
-      <div class="meta">Sent securely to Balancewise &middot; <b>${esc(contact.email)}</b></div>
+      <div class="meta">Sent securely to Balancewise &middot; <b>${esc(safeEmail)}</b></div>
     </div>`;
   stepCount.textContent = '';
   scanFill.style.width = '100%';

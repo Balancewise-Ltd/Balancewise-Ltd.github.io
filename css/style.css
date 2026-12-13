@@ -1158,3 +1158,103 @@ h1, h2, h3, .nav-brand {
 }
 @media(max-width:800px){.intro-bottom,.company-contact{align-items:flex-start;flex-direction:column}.service-list>a{grid-template-columns:24px 1fr 24px;gap:16px}.service-list p{grid-column:2;grid-row:2}.service-list>a>span:last-child{grid-column:3;grid-row:1}.company-services .section-header,.company-products .section-header{align-items:flex-start;flex-direction:column;gap:16px}.product-list{gap:24px}.product-list article{padding:24px}}
 @media(max-width:600px){.container{padding-inline:16px}.navbar,.navbar.scrolled{padding:16px}.company-intro{padding-block:32px}.product-list{grid-template-columns:1fr}.page-hero{padding:32px 16px}section{padding-block:32px}.nav-menu{background:var(--nav-bg)}.service-list h3{font-size:18px}}
+
+/* ── ZERO-INLINE COMPONENT & UTILITY CLASSES ── */
+.footer-links a.footer-link-bscan {
+  padding-left: 0.8rem;
+  font-size: 0.78rem;
+  color: var(--gold);
+}
+
+.service-promo-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1.2rem;
+  padding: 0.85rem 1rem;
+  background: rgba(245, 158, 11, 0.06);
+  border: 1px solid rgba(245, 158, 11, 0.18);
+  border-radius: 8px;
+  text-decoration: none;
+  transition: border-color 0.2s, transform 0.2s;
+}
+
+.service-promo-card:hover,
+.service-promo-card:focus-visible {
+  border-color: #f59e0b;
+  transform: translateY(-1px);
+}
+
+.service-promo-icon {
+  font-size: 1.2rem;
+}
+
+.service-promo-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.service-promo-desc {
+  font-size: 0.74rem;
+  color: var(--text-body);
+}
+
+.service-free-link {
+  font-weight: 600;
+}
+
+.link-accent-strong,
+.sd-body p a.link-accent-strong,
+.section-desc a.link-accent-strong {
+  color: var(--blue);
+  font-weight: 700;
+}
+
+.bg-dark .eyebrow.eyebrow-demo,
+[data-theme="dark"] .bg-dark .eyebrow.eyebrow-demo {
+  color: #60a5fa;
+}
+
+.ai-demo-cta {
+  margin-top: 2rem;
+}
+
+.btn.btn-compact {
+  font-size: 0.82rem;
+  padding: 0.55rem 1.3rem;
+}
+
+.btn.btn-block-sm {
+  width: 100%;
+  text-align: center;
+  display: block;
+  font-size: 0.85rem;
+}
+
+.section-desc.section-desc-centered {
+  margin: 0 auto;
+}
+
+.container.container-narrow {
+  max-width: 720px;
+}
+
+.apply-form-header {
+  text-align: center;
+  margin-bottom: 2.5rem;
+}
+
+.form-group input.input-valid,
+.form-group textarea.input-valid,
+input.input-valid,
+textarea.input-valid {
+  border-color: #86efac;
+}
+
+.form-group input.input-invalid,
+.form-group textarea.input-invalid,
+input.input-invalid,
+textarea.input-invalid {
+  border-color: #fca5a5;
+}

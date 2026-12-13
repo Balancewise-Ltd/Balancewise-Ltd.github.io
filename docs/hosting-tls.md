@@ -72,19 +72,80 @@ whose certificate does not depend on public HTTP validation, such as Cloudflare
 Pages or Workers static assets. Make that a separately approved hosting
 change, not an SSL-mode change.
 
-## Monitoring and offline policy-page verification
+## 19-Route Zero-`'unsafe-inline'` CSP, Referrer Policy & Client Resilience (`D-08` / `D-26`)
 
-`scripts/verify_hosting.py` (Python standard library, read-only) checks both
-live TLS/HTTP availability across all 19 corporate and legal/policy routes and
-offline static HTML route, internal-link, cross-app `#anchor` (`/#services`,
-`/#products`, `/#contact`) and mixed-content integrity:
+Under Balancewise's authoritative infrastructure classification (`D-26` / `R1A`)
+and DNS-only Pages TLS renewal rule (`D-08`), `balancewises.io` and
+`www.balancewises.io` are served directly from unproxied **GitHub Pages** so
+Let's Encrypt HTTP-01 ACME validation and 90-day automatic origin certificate
+renewal never regress to Cloudflare HTTP 526. Because unproxied GitHub Pages
+does not expose custom HTTP response headers, browser content-security and
+referrer controls are delivered deterministically via `<head>` `<meta>` tags
+across all **19** corporate and legal/policy routes (`ROUTES` in
+`scripts/verify_hosting.py`):
 
-- **Offline CI / pre-push check:** `python3 -I scripts/verify_hosting.py --offline-repo .`
-- **Unit regression suite:** `python3 -B -m unittest discover -s tests -v`
+1. **Zero-`'unsafe-inline'` and zero-`'unsafe-eval'` `<meta http-equiv="Content-Security-Policy">`:**
+   - **17 static informational & legal routes** (`/`, `/legal/`, `/privacy/`,
+     `/data-rights/`, `/terms/`, `/cookies/`, `/children/`, `/guidelines/`,
+     `/refunds/`, `/accessibility/`, `/licenses/`, `/services/`, `/staffing/`,
+     `/ai/`, `/team/`, `/apply/`, `/contact/`):
+     `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests`
+   - **`/unsubscribe/` (`unsubscribe/index.html`):** same strict zero-inline
+     baseline with `connect-src https://api-bscan.balancewises.io`.
+   - **`/enquire/` (`enquire/index.html`):** same strict zero-inline baseline
+     with `script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src https://api-bscan.balancewises.io https://challenges.cloudflare.com`
+     for explicit Cloudflare Turnstile verification and enquiry intake.
+   - All inline `<style>` blocks (extracted to `/css/legal.css`), inline
+     `style="..."` attributes, inline executable `<script>` blocks, and `on*=`
+     event attributes are eliminated across all 19 routes. Schema.org JSON-LD
+     `<script type="application/ld+json">` data blocks on `/` and `/contact/`
+     are non-executable per HTML5 §4.12.1 / W3C CSP3 §6.7.3 and are validated
+     as strict JSON by `scripts/verify_hosting.py`.
+   - **W3C CSP3 `<meta>` enforcement boundary:** W3C CSP Level 3 `<meta>`
+     delivery enforces XSS, script, stylesheet, image, font, network
+     (`connect-src`), iframe (`frame-src`), plugin (`object-src 'none'`),
+     `base-uri 'self'`, `form-action 'self'`, and `upgrade-insecure-requests`
+     controls in the browser, whereas framing directives (`frame-ancestors`),
+     `report-uri` / `report-to`, and `sandbox` require HTTP response headers
+     that are not configurable on unproxied GitHub Pages.
+2. **Referrer policy:** every route sets
+   `<meta name="referrer" content="strict-origin-when-cross-origin">`;
+   `/unsubscribe/` additionally clears `#token=` from `location.hash` via
+   `history.replaceState` before rendering and sends its API request with
+   `referrerPolicy: 'no-referrer'` and `credentials: 'omit'`.
+3. **Interactive API resilience & input hygiene (`js/enquire.js`, `js/unsubscribe.js`):**
+   - `15_000 ms` `AbortController` timeout on every `fetch(...)` call with an
+     explicit British English timeout message if the backend hangs.
+   - Unicode `.normalize('NFC')` normalisation and ASCII control-character
+     (`\u0000`–`\u001F`, `\u007F`) stripping on submitted text, email and token
+     fields (with zero unapproved CORS request headers per `cicd-standard.md` §4).
+   - Explicit HTTP `429` rate-limit handling parsing `Retry-After` (delta
+     seconds or HTTP-date) and surfacing the wait duration to the user.
+
+## Monitoring, static budgets and offline policy-page verification
+
+`scripts/verify_hosting.py` (Python standard library, read-only, fail-closed)
+verifies both live TLS/HTTP availability across all 19 corporate and
+legal/policy routes and offline static HTML/CSP/budget integrity:
+
+- **19-route CSP, referrer, zero-inline & canonical policy gates:** fails closed
+  if any route is missing `<meta http-equiv="Content-Security-Policy">` or
+  `<meta name="referrer" content="strict-origin-when-cross-origin">`, contains
+  `'unsafe-inline'` or `'unsafe-eval'`, contains any `<style>` block, `style=`
+  attribute, executable inline `<script>`, or `on*=` event handler, or contains
+  protocol-relative / double-slash `balancewises.io//` canonical or internal URLs.
+- **Static asset size budgets:** enforces `<= 512 KiB` (`524,288` bytes) per
+  first-party `.html`, `.css`, and `.js` file, `<= 750 KiB` (`768,000` bytes)
+  vendor ceiling for `js/vendor/three-r128.min.js`, and `<= 15 MiB`
+  (`15,728,640` bytes) total corporate static site budget (excluding the
+  standalone `Public/` coursework archive).
+- **Offline CI / pre-push check:** `python3 -I scripts/verify_hosting.py --offline-repo . --strict-hygiene`
+- **Unit & failure-injection regression suite:** `python3 -I -m unittest discover -s tests -v`
 - **Live TLS & route check:** `python3 -I scripts/verify_hosting.py` (fails when
-  the origin certificate is within `--warn-days`, default 21, of expiry or any
-  of the 19 corporate/policy routes returns non-200). Scheduled daily at `06:00 UTC`
+  the origin certificate is within `--warn-days`, default 21, of expiry, any of
+  the 19 corporate/policy routes returns non-200, or any live HTML response
+  violates the CSP/referrer/zero-inline policy). Scheduled daily at `06:00 UTC`
   via `.github/workflows/monitor-hosting.yml` (read-only `contents: read`, zero
-  external Marketplace actions, non-deploying, manual `workflow_dispatch` supported)
-  once integrated on `main`, giving three weeks' warning before any repeat
-  certificate outage.
+  external Marketplace actions, immutable checkout verification, non-deploying,
+  manual `workflow_dispatch` supported) once integrated on `main`, giving three
+  weeks' warning before any repeat certificate outage.
