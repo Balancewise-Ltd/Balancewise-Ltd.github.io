@@ -1,0 +1,52 @@
+name: Monitor — balancewises.io TLS & Policy Routes (Read-Only)
+
+on:
+  schedule:
+    # Daily at 06:00 UTC — gives 21 days' warning before any Let's Encrypt origin expiry (C-02 follow-up #3).
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+    inputs:
+      warn_days:
+        description: 'Warn / fail if origin TLS certificate expires within N days'
+        required: false
+        type: string
+        default: '21'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: corporate-tls-monitor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    name: Origin TLS Expiry & 19-Route HTTPS Availability Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact revision (zero external actions, local_only compliant)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git init -q
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          AUTH_B64="$(printf 'x-access-token:%s' "${GITHUB_TOKEN}" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" fetch --depth=1 origin "${GITHUB_SHA}" \
+            || git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" fetch --depth=1 origin "${GITHUB_REF}"
+          git checkout -q --detach FETCH_HEAD
+          echo "Checked out $(git rev-parse HEAD)"
+
+      - name: Run read-only TLS origin certificate and 19-route availability check
+        env:
+          WARN_DAYS: ${{ inputs.warn_days || '21' }}
+        run: |
+          set -euo pipefail
+          case "${WARN_DAYS}" in
+            ''|*[!0-9]*)
+              echo "warn_days must be a non-negative integer" >&2
+              exit 1
+              ;;
+          esac
+          python3 -I scripts/verify_hosting.py --warn-days "${WARN_DAYS}"

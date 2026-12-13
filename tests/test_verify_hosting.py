@@ -89,6 +89,16 @@ class VerifyHostingOfflineTests(unittest.TestCase):
         self.assertNotIn("actions/deploy-pages", workflow)
         self.assertNotIn("appleboy/scp-action", workflow)
 
+    def test_monitor_workflow_is_scheduled_read_only_and_local_only_compliant(self) -> None:
+        workflow = (REPO_ROOT / ".github" / "workflows" / "monitor-hosting.yml").read_text(encoding="utf-8")
+        self.assertIn("schedule:", workflow)
+        self.assertIn("cron:", workflow)
+        self.assertIn("workflow_dispatch:", workflow)
+        self.assertIn("contents: read", workflow)
+        self.assertIn("python3 -I scripts/verify_hosting.py --warn-days", workflow)
+        self.assertNotIn("uses:", workflow)
+        self.assertNotIn("actions/deploy-pages", workflow)
+
     def test_detects_broken_fragment_and_relative_subdir_link(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)

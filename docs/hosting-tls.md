@@ -83,5 +83,8 @@ offline static HTML route, internal-link, cross-app `#anchor` (`/#services`,
 - **Unit regression suite:** `python3 -B -m unittest discover -s tests -v`
 - **Live TLS & route check:** `python3 -I scripts/verify_hosting.py` (fails when
   the origin certificate is within `--warn-days`, default 21, of expiry or any
-  of the 19 corporate/policy routes returns non-200). Run on a recurring
-  schedule to get three weeks' warning before any repeat certificate outage.
+  of the 19 corporate/policy routes returns non-200). Scheduled daily at `06:00 UTC`
+  via `.github/workflows/monitor-hosting.yml` (read-only `contents: read`, zero
+  external Marketplace actions, non-deploying, manual `workflow_dispatch` supported)
+  once integrated on `main`, giving three weeks' warning before any repeat
+  certificate outage.
