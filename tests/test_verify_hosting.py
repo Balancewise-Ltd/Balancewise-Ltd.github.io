@@ -5,6 +5,7 @@ import datetime as dt
 import io
 import pathlib
 import shutil
+import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -53,11 +54,39 @@ class VerifyHostingOfflineTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("PASS offline-repo: 19 routes", buf.getvalue())
 
-    def test_strict_hygiene_flags_tracked_ds_store(self) -> None:
+    def test_live_repository_passes_strict_hygiene_audit(self) -> None:
         if not shutil.which("git"):
             self.skipTest("git binary required")
-        failures, _ = verify_hosting.offline_repo_audit(REPO_ROOT, strict_hygiene=True)
-        self.assertTrue(any(".DS_Store" in item for item in failures))
+        failures, warnings = verify_hosting.offline_repo_audit(REPO_ROOT, strict_hygiene=True)
+        self.assertEqual(failures, [])
+        self.assertEqual(warnings, [])
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = verify_hosting.main(["--offline-repo", str(REPO_ROOT), "--strict-hygiene"])
+        self.assertEqual(rc, 0)
+        self.assertIn("0 failure(s)", buf.getvalue())
+        self.assertNotIn("WARN", buf.getvalue())
+
+    def test_strict_hygiene_flags_tracked_ds_store_in_synthetic_git_repo(self) -> None:
+        if not shutil.which("git"):
+            self.skipTest("git binary required")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            _build_synthetic_site(root)
+            subprocess.run(["git", "-C", str(root), "init", "-q"], check=True)
+            (root / ".DS_Store").write_bytes(b"\x00\x00\x00\x01Bud1")
+            subprocess.run(["git", "-C", str(root), "add", "-f", ".DS_Store"], check=True)
+            failures, _ = verify_hosting.offline_repo_audit(root, strict_hygiene=True)
+            self.assertTrue(any(".DS_Store" in item for item in failures))
+            _, warnings = verify_hosting.offline_repo_audit(root, strict_hygiene=False)
+            self.assertTrue(any(".DS_Store" in item for item in warnings))
+
+    def test_ci_workflow_enforces_strict_hygiene_and_read_only_permissions(self) -> None:
+        workflow = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        self.assertIn("contents: read", workflow)
+        self.assertIn("--offline-repo . --strict-hygiene", workflow)
+        self.assertNotIn("actions/deploy-pages", workflow)
+        self.assertNotIn("appleboy/scp-action", workflow)
 
     def test_detects_broken_fragment_and_relative_subdir_link(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
