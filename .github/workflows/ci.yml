@@ -1,0 +1,68 @@
+name: CI — Balancewise Corporate Website (Non-Deploying Verification)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches:
+      - main
+      - 'balancewise/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: corporate-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  verify:
+    name: Static Integrity, Policy Routes, Security & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Verify CNAME and required policy paths
+        run: |
+          test -f CNAME
+          test "$(tr -d '\r\n' < CNAME)" = "balancewises.io"
+          for required in index.html legal/index.html data-rights/index.html; do
+            if [ ! -f "$required" ]; then
+              echo "Missing required corporate page: $required" >&2
+              exit 1
+            fi
+          done
+
+      - name: Compile Python scripts (when present)
+        run: |
+          if [ -d scripts ] && ls scripts/*.py >/dev/null 2>&1; then
+            python3 -m py_compile scripts/*.py
+          fi
+
+      - name: Run Python unit tests (when present)
+        run: |
+          if [ -d tests ] && ls tests/test_*.py >/dev/null 2>&1; then
+            python3 -m unittest discover -s tests -v
+          fi
+
+      - name: Run offline hosting/policy verifier (when supported)
+        run: |
+          if [ -f scripts/verify_hosting.py ] && grep -q -- '--offline-repo' scripts/verify_hosting.py; then
+            python3 scripts/verify_hosting.py --offline-repo .
+          fi
+
+      - name: Security and mixed-content checks
+        run: |
+          if grep -rnE "BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|sk_live_[A-Za-z0-9]{16,}" . --exclude-dir=.git 2>/dev/null; then
+            echo "Potential secret literal detected in corporate repository" >&2
+            exit 1
+          fi
+          if grep -rnE 'http://(www\.)?balancewises\.io' . --include='*.html' 2>/dev/null; then
+            echo "Insecure http://balancewises.io mixed-content link detected" >&2
+            exit 1
+          fi
