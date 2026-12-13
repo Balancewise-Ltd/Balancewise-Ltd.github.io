@@ -72,8 +72,16 @@ whose certificate does not depend on public HTTP validation, such as Cloudflare
 Pages or Workers static assets. Make that a separately approved hosting
 change, not an SSL-mode change.
 
-## Monitoring
+## Monitoring and offline policy-page verification
 
-`scripts/verify_hosting.py` (Python standard library, read-only) fails when the
-origin certificate is within `--warn-days` (default 21) of expiry. Run it on a
-schedule to get about three weeks' warning before a repeat outage.
+`scripts/verify_hosting.py` (Python standard library, read-only) checks both
+live TLS/HTTP availability across all 19 corporate and legal/policy routes and
+offline static HTML route, internal-link, cross-app `#anchor` (`/#services`,
+`/#products`, `/#contact`) and mixed-content integrity:
+
+- **Offline CI / pre-push check:** `python3 -I scripts/verify_hosting.py --offline-repo .`
+- **Unit regression suite:** `python3 -B -m unittest discover -s tests -v`
+- **Live TLS & route check:** `python3 -I scripts/verify_hosting.py` (fails when
+  the origin certificate is within `--warn-days`, default 21, of expiry or any
+  of the 19 corporate/policy routes returns non-200). Run on a recurring
+  schedule to get three weeks' warning before any repeat certificate outage.
