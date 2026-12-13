@@ -21,14 +21,22 @@ jobs:
     name: Static Integrity, Policy Routes, Security & Unit Tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
+      - name: Checkout exact revision (zero external actions, local_only compliant)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git init -q
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          AUTH_B64="$(printf 'x-access-token:%s' "${GITHUB_TOKEN}" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" fetch --depth=1 origin "${GITHUB_SHA}" \
+            || git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" fetch --depth=1 origin "${GITHUB_REF}"
+          git checkout -q --detach FETCH_HEAD
+          echo "Checked out $(git rev-parse HEAD)"
 
       - name: Verify CNAME and required policy paths
         run: |
+          set -euo pipefail
           test -f CNAME
           test "$(tr -d '\r\n' < CNAME)" = "balancewises.io"
           for required in index.html legal/index.html data-rights/index.html; do
@@ -40,24 +48,28 @@ jobs:
 
       - name: Compile Python scripts (when present)
         run: |
+          set -euo pipefail
           if [ -d scripts ] && ls scripts/*.py >/dev/null 2>&1; then
             python3 -m py_compile scripts/*.py
           fi
 
       - name: Run Python unit tests (when present)
         run: |
+          set -euo pipefail
           if [ -d tests ] && ls tests/test_*.py >/dev/null 2>&1; then
             python3 -m unittest discover -s tests -v
           fi
 
       - name: Run offline hosting/policy verifier (when supported)
         run: |
+          set -euo pipefail
           if [ -f scripts/verify_hosting.py ] && grep -q -- '--offline-repo' scripts/verify_hosting.py; then
             python3 scripts/verify_hosting.py --offline-repo .
           fi
 
       - name: Security and mixed-content checks
         run: |
+          set -euo pipefail
           if grep -rnE "BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|sk_live_[A-Za-z0-9]{16,}" . --exclude-dir=.git 2>/dev/null; then
             echo "Potential secret literal detected in corporate repository" >&2
             exit 1
